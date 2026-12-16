@@ -1,0 +1,43 @@
+name: Validate isolated F50 Pro root
+on:
+  push:
+    branches: [codex/f50pro-base]
+    paths: ['.github/workflows/f50pro-root-test.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  root:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49735508297
+          name: f50pro-build-logs
+          path: /tmp/input
+      - name: Import the exact MU3356 userspace under ARM emulation
+        run: |
+          echo '347b104409503808718c556e04b47f0c6bdfb5a694f3f08824951b5f0aeef643  /tmp/input/unverified-f50-root.tar.gz' | sha256sum -c
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static binfmt-support
+          sudo update-binfmts --enable qemu-aarch64
+          d=/tmp/f50/package-work/u30pro-release/root
+          sudo mkdir -p "$d/tmp" "$d/run"
+          sudo tar -C "$d" -xzf /tmp/input/unverified-f50-root.tar.gz
+          test "$(cat "$d/etc/mu300/model")" = f50pro
+          sudo tar -C "$d" -cf - . | docker import --platform linux/arm64 - u30pro-rootfs:25.12.5
+          docker tag u30pro-rootfs:25.12.5 mu300-openwrt-ra-native:25.12.5
+          docker run --rm --network none --platform linux/arm64 u30pro-rootfs:25.12.5 /bin/sh -ec 'test -x /sbin/init; test -x /usr/sbin/dropbear; uci show network >/dev/null; uci show wireless >/dev/null; uci show firewall >/dev/null; uci show unisoc_modem >/dev/null; for s in /etc/rc.d/S*; do test -x "$s" || { echo "$s"; exit 1; }; done'
+      - name: Run the modem and Wi-Fi checks
+        run: |
+          sudo python3 tools/build-release.py run --profiles f50pro-6.12 --workspace /tmp/f50 -- python3 tools/test-u30pro-root.py --modem-only || { sudo tail -35 out/build-logs/*/command.log; exit 1; }
+          sudo python3 -c "from pathlib import Path; import runpy; runpy.run_path('openwrt/stage-wifi.py')['audit'](Path('/tmp/f50/package-work/u30pro-release/root'))"
+      - name: Exercise the previously unavailable screen fixtures
+        if: always()
+        run: python3 -m unittest discover -s tests -p test_u30pro_screen_traffic.py
