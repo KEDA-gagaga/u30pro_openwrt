@@ -1,0 +1,19 @@
+name: MU3356 offline regression
+on:
+  push:
+    branches: [codex/f50pro-base]
+    paths: ['.github/workflows/f50pro-test.yml', 'devices/f50pro/**', 'tests/test_f50pro*.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - run: sudo apt-get update && sudo apt-get install -y busybox lz4
+      - run: python3 -m unittest discover -v -s tests -p 'test_f50pro*.py'
