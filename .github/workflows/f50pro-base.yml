@@ -1,0 +1,37 @@
+name: F50 Pro upstream baseline
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/f50pro-base]
+    paths: ['.github/workflows/f50pro-base.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang llvm lld cmake ninja-build pkg-config bc bison flex dwarves g++-aarch64-linux-gnu binutils-aarch64-linux-gnu libelf-dev libssl-dev libncurses-dev rsync cpio xz-utils zstd lz4 patch curl ca-certificates openssl file kmod qemu-user-static binfmt-support
+          sudo update-binfmts --enable qemu-aarch64
+      - name: Build from pinned public inputs
+        run: sudo python3 tools/build-release.py build --profiles f50pro-6.12 --workspace "$RUNNER_TEMP/u30pro-build" --jobs 4 --label public-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: f50pro-base
+          path: release/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: f50pro-build-logs
+          path: out/build-logs/
