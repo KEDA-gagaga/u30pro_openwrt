@@ -31,17 +31,30 @@ jobs:
             done' sh {} +
           python3 openwrt/tests/ttl.py
           python3 openwrt/tests/call-notify.py
+          mkdir -p /tmp/f50/tmp/u30pro-release-12345678
+          TMPDIR=/tmp/f50/tmp/u30pro-release-12345678 python3 -m unittest discover -s tests -p test_u30pro_screen_gateway.py
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/f50/objects
+          key: f50-kernel-9961563-ubuntu24
       - name: Build from pinned public inputs
         run: |
           (while sleep 60; do tail -n 4 out/build-logs/*/command.log 2>/dev/null || true; done) &
           monitor=$!
           trap 'kill "$monitor" || true' EXIT
-          sudo python3 tools/build-release.py build --profiles f50pro-6.12 --workspace "$RUNNER_TEMP/u30pro-build" --jobs 4 --label public-ci
+          sudo python3 tools/build-release.py build --profiles f50pro-6.12 --workspace /tmp/f50 --jobs 4 --label public-ci
       - uses: actions/upload-artifact@v4
         with:
           name: f50pro-base
           path: release/*
           if-no-files-found: error
+      - name: Preserve candidate for offline inspection on failed validation
+        if: failure()
+        run: |
+          root=/tmp/f50/package-work/u30pro-release/root
+          if sudo test -f "$root/etc/mu300/model" && [ "$(sudo cat "$root/etc/mu300/model")" = f50pro ]; then
+            sudo tar -C "$root" --exclude=./run --exclude=./tmp -czf out/build-logs/unverified-f50-root.tar.gz .
+          fi
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
