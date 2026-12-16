@@ -23,8 +23,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential clang llvm lld cmake ninja-build pkg-config bc bison flex dwarves g++-aarch64-linux-gnu binutils-aarch64-linux-gnu libelf-dev libssl-dev libncurses-dev rsync cpio xz-utils zstd lz4 patch curl ca-certificates openssl file kmod qemu-user-static binfmt-support
           sudo update-binfmts --enable qemu-aarch64
+      - name: Check host-side network helpers before compiling
+        run: |
+          find openwrt/luci-app-mu300/root/usr/libexec/unisoc-modem -type f -exec sh -c '
+            for f do
+              if head -c2 "$f" | grep -q "^#!"; then chmod +x "$f"; fi
+            done' sh {} +
+          python3 openwrt/tests/ttl.py
+          python3 openwrt/tests/call-notify.py
       - name: Build from pinned public inputs
-        run: sudo python3 tools/build-release.py build --profiles f50pro-6.12 --workspace "$RUNNER_TEMP/u30pro-build" --jobs 4 --label public-ci
+        run: |
+          (while sleep 60; do tail -n 4 out/build-logs/*/command.log 2>/dev/null || true; done) &
+          monitor=$!
+          trap 'kill "$monitor" || true' EXIT
+          sudo python3 tools/build-release.py build --profiles f50pro-6.12 --workspace "$RUNNER_TEMP/u30pro-build" --jobs 4 --label public-ci
       - uses: actions/upload-artifact@v4
         with:
           name: f50pro-base
