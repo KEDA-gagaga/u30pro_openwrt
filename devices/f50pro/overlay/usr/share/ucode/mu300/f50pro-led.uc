@@ -2,7 +2,7 @@
 // Require the match to cover the input: newer ucode may treat ^/$ as line anchors.
 function whole(s, re) { let m = match(s, re); return m && m[0] === '' + s ? m : null; }
 
-const palette=['red','green','blue','white','off'];
+const palette=['red','green','blue','white','off','yellow','cyan','purple'];
 function colour(value,fallback) {return value in palette?value:fallback;}
 export function colours(registered,nr,band,settings) {
     settings??={};
@@ -19,10 +19,16 @@ export function channels(bank) {
 export function output(bank,value,brightness,enabled) {
     let number=whole(''+brightness,/^\d+$/)?int(brightness):null;
     let level=number!=null && number>=0 && number<=255?number:(bank=='wifi'?127:255);
-    let selected=enabled=='0' || level==0?-1:index(palette,colour(value,'off'));
+    let c=enabled=='0' || level==0?'off':colour(value,'off');
+    let selected=[
+        c=='red'   || c=='yellow' || c=='purple',
+        c=='green' || c=='yellow' || c=='cyan',
+        c=='blue'  || c=='cyan'   || c=='purple',
+        c=='white'
+    ];
     let values=[];
     for(let n,node in channels(bank))
-        push(values,{node,brightness:selected==n?(n==3?level:1):0});
+        push(values,{node,brightness:selected[n]?(n==3?level:1):0});
     return values;
 };
 export function boot_colours(step) {
