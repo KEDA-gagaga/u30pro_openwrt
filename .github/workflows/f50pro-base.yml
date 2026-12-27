@@ -1,9 +1,9 @@
-name: F50 Pro upstream baseline
+name: F50 Pro AIC SDIO driver validation
 
 on:
   workflow_dispatch:
   push:
-    branches: [codex/f50pro-base]
+    branches: [codex/f50pro-sdio-wake]
     paths: ['.github/workflows/f50pro-base.yml']
 
 permissions:
@@ -33,30 +33,43 @@ jobs:
           python3 openwrt/tests/call-notify.py
           mkdir -p /tmp/f50/tmp/u30pro-release-12345678
           TMPDIR=/tmp/f50/tmp/u30pro-release-12345678 python3 -m unittest discover -s tests -p test_u30pro_screen_gateway.py
-      - uses: actions/cache@v4
-        with:
-          path: /tmp/f50/objects
-          key: f50-kernel-9961563-ubuntu24
-      - name: Build from pinned public inputs
+
+      - name: Validate driver sources and SDIO behavior
         run: |
-          (while sleep 60; do tail -n 4 out/build-logs/*/command.log 2>/dev/null || true; done) &
-          monitor=$!
-          trap 'kill "$monitor" || true' EXIT
-          sudo python3 tools/build-release.py build --profiles f50pro-6.12 --workspace /tmp/f50 --jobs 4 --label public-ci
+          set -euo pipefail
+          python3 tools/build-release.py plan --profiles f50pro-6.12 --workspace /tmp/f50
+          for suite in u30pro_sdio_clock u30pro_sdio_pipeline u30pro_sdio_recovery; do
+            python3 tools/build-release.py run --profiles f50pro-6.12 --workspace /tmp/f50 --label sdio-check -- python3 "tests/$suite.py"
+          done
+      - name: Build matching kernel and modules using the F50 Pro profile
+        run: |
+          set -euo pipefail
+          sudo python3 tools/build-release.py bootstrap --profiles f50pro-6.12 --workspace /tmp/f50 --jobs 4 --label f50-prereqs
+          sudo python3 tools/build-release.py run --profiles f50pro-6.12 --workspace /tmp/f50 --label f50-kernel -- python3 tools/u30pro-build.py kernel --jobs 4
+      - name: Check the module and record matching kernel metadata
+        run: |
+          set -euo pipefail
+          obj=/tmp/f50/objects/u30pro/release
+          mkdir driver
+          cp "$obj"/{arch/arm64/boot/Image,Module.symvers,include/config/kernel.release,System.map} driver/
+          cp "$obj/.config" driver/kernel.config
+          for m in aic8800_fdrv aic8800_bsp; do
+            path=$(find "$obj" -type f -name "$m.ko")
+            test -f "$path"
+            cp "$path" driver/
+            llvm-strip --strip-debug "driver/$m.ko"
+            modinfo "driver/$m.ko" >"driver/$m.info"
+            test "$(modinfo -F vermagic "driver/$m.ko" | cut -d' ' -f1)" = "$(cat driver/kernel.release)"
+          done
+          grep -aFq 'SDIO TX wake failed' driver/aic8800_fdrv.ko
+          grep -aFq 'SDIO bus is down' driver/aic8800_fdrv.ko
+          git rev-parse HEAD >driver/source-revision
+          (cd driver && sha256sum * >SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: f50pro-base
-          path: release/*
+          name: f50pro-sdio-inspection-only
+          path: driver/
           if-no-files-found: error
-      - name: Preserve candidate for offline inspection on failed validation
+      - name: Show build stage if validation fails
         if: failure()
-        run: |
-          root=/tmp/f50/package-work/u30pro-release/root
-          if sudo test -f "$root/etc/mu300/model" && [ "$(sudo cat "$root/etc/mu300/model")" = f50pro ]; then
-            sudo tar -C "$root" --exclude=./run --exclude=./tmp -czf out/build-logs/unverified-f50-root.tar.gz .
-          fi
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: f50pro-build-logs
-          path: out/build-logs/
+        run: sudo tail -n 45 out/build-logs/*/command.log || true
