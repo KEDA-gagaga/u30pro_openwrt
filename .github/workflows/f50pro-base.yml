@@ -1,4 +1,4 @@
-name: F50 Pro AIC SDIO driver validation
+name: F50 Pro legacy SDIO compatibility
 
 on:
   workflow_dispatch:
@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo python3 tools/build-release.py bootstrap --profiles f50pro-6.12 --workspace /tmp/f50 --jobs 4 --label f50-prereqs
-          sudo python3 tools/build-release.py run --profiles f50pro-6.12 --workspace /tmp/f50 --label f50-kernel -- python3 tools/u30pro-build.py kernel --jobs 4
+          sudo python3 tools/build-release.py run --profiles f50pro-6.12 --workspace /tmp/f50 --label f50-kernel -- python3 tools/u30pro-build.py kernel --jobs 4 --legacy-sdio
       - name: Check the module and record matching kernel metadata
         run: |
           set -euo pipefail
@@ -63,11 +63,15 @@ jobs:
           done
           grep -aFq 'SDIO TX wake failed' driver/aic8800_fdrv.ko
           grep -aFq 'SDIO bus is down' driver/aic8800_fdrv.ko
+          grep -Fxq '# CONFIG_PCI is not set' driver/kernel.config
+          grep -Fxq '# CONFIG_BT is not set' driver/kernel.config
+          grep -q '^CONFIG_CC_IS_GCC=y' driver/kernel.config
+          readelf -n "$obj/vmlinux" | grep 'Build ID:' >driver/kernel-build-id
           git rev-parse HEAD >driver/source-revision
           (cd driver && sha256sum * >SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: f50pro-sdio-inspection-only
+          name: f50pro-legacy-sdio-inspection-only
           path: driver/
           if-no-files-found: error
       - name: Show build stage if validation fails

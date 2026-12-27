@@ -15,11 +15,15 @@ OUT.mkdir(exist_ok=True)
 # which also changes the Image through IKCONFIG; this kernel has no Rust code, so it never sees one
 NORUST='RUSTC=u30pro-no-rustc'
 PAHOLE='PAHOLE='+sys.executable+' '+str(PORT.parents[4]/'tools/u30pro-pahole.py')
-make=['make','ARCH=arm64','LLVM=1','USERLDFLAGS=-nostdlib',NORUST,PAHOLE,'O='+str(OUT)]
+compiler = 'LLVM=1'
+if env.get('F50_LEGACY_CROSS'):
+    env.pop('LLVM', None)
+    compiler = 'CROSS_COMPILE=' + env['F50_LEGACY_CROSS']
+make=['make','ARCH=arm64',compiler,'USERLDFLAGS=-nostdlib',NORUST,PAHOLE,'O='+str(OUT)]
 # Resolve from a clean baseline every time; do not inherit hidden options from an older profile.
 CONFIG_DIR=OUT.with_name(OUT.name+'-config')
 CONFIG_DIR.mkdir(exist_ok=True)
-cmake=['make','ARCH=arm64','LLVM=1','USERLDFLAGS=-nostdlib',NORUST,PAHOLE,'O='+str(CONFIG_DIR)]
+cmake=['make','ARCH=arm64',compiler,'USERLDFLAGS=-nostdlib',NORUST,PAHOLE,'O='+str(CONFIG_DIR)]
 subprocess.run(cmake+['allnoconfig'],cwd=TREE,env=env,check=True)
 fragments=[PORT/'minimal.config']+([PORT/'qemu.config'] if a.profile in ['qemu','qemu-kunit','qemu-watchdog-test'] else [])+([PORT/'kunit.config'] if a.profile=='qemu-kunit' else [])+([PORT/'watchdog-test.config'] if a.profile=='qemu-watchdog-test' else [])
 if a.profile=='hardware-singlecpu':fragments.append(PORT/'singlecpu.config')

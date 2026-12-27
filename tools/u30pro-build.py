@@ -153,16 +153,23 @@ def check_inputs(paths):
             'hardware_verified': False}
 
 
-def kernel_command(paths, jobs, configure_only=False):
+def kernel_command(paths, jobs, configure_only=False, legacy_sdio=False):
     if jobs < 1 or jobs > 256:
         raise ValueError('Kernel jobs must be between 1 and 256')
     command = [sys.executable, str(NATIVE / 'kernel/ums9632/build_linux.py'),
                '--profile', 'hardware-native-kexec-modem',
                '--out', paths['kernel_objects'].name, '--jobs', str(jobs)]
-    for fragment in FRAGMENTS:
+    fragments, required = FRAGMENTS, REQUIRED
+    if legacy_sdio:
+        if os.environ.get('UMS9632_MODEL') != 'f50pro':
+            raise ValueError('Legacy SDIO inspection requires f50pro-6.12')
+        fragments = tuple(x for x in FRAGMENTS if x not in ('native-bluetooth', 'native-capabilities'))
+        required = tuple(x for x in REQUIRED if not x.startswith(('CONFIG_BT', 'CONFIG_U30PRO_AIC_BT=')))
+        required += ('# CONFIG_PCI is not set', '# CONFIG_BT is not set', 'CONFIG_DEBUG_INFO_NONE=y')
+    for fragment in fragments:
         command += ['--extra-config', fragment + '.config']
     command += ['--extra-config', str(PROFILE / 'port.config')]
-    for setting in REQUIRED:
+    for setting in required:
         command += ['--require', setting]
     if configure_only:
         command += ['--configure-only']
@@ -228,7 +235,11 @@ def main():
     parser.add_argument('--sources-only', action='store_true')
     parser.add_argument('--configure-only', action='store_true')
     parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--legacy-sdio', action='store_true',
+                        help='F50 Pro kernel inspection only: GCC without optional capabilities or Bluetooth')
     args = parser.parse_args()
+    if args.legacy_sdio and args.action != 'kernel':
+        parser.error('--legacy-sdio requires kernel')
     workspace, paths = load_layout(args.config, args.workspace)
     sources = check_sources()
     if args.action == 'plan':
@@ -252,7 +263,15 @@ def main():
     env = dict(os.environ, U30PRO_WORKSPACE=str(workspace),
                U30PRO_KERNEL_SOURCE=str(paths['kernel_source']),
                U30PRO_KERNEL_OBJECTS=str(paths['kernel_objects']))
-    subprocess.run(kernel_command(paths, args.jobs, args.configure_only), env=env, check=True)
+    if args.legacy_sdio:
+        layout = runpy.run_path(str(TOP/'tools/build-settings.py'))['settings'](args.config, workspace)[2]
+        if layout['compiler']['kind'] != 'toolchain':
+            raise ValueError('Legacy SDIO inspection requires pinned public toolchain')
+        cross = runpy.run_path(str(TOP/'tools/u30pro-compiler.py'))['prefix'](layout)
+        env.update(F50_LEGACY_CROSS=cross, STAGING_DIR=str(Path(cross).parent.parent.parent))
+    else:
+        env.pop('F50_LEGACY_CROSS', None)
+    subprocess.run(kernel_command(paths, args.jobs, args.configure_only, args.legacy_sdio), env=env, check=True)
 
 
 if __name__ == '__main__':
