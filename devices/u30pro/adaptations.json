@@ -11,8 +11,8 @@
   },
   "kernel/ums9632/build_linux.py": {
     "source_sha256": "cbef9e90afb42e0999f4166b1a58b1dc5eb1e08853ae7a975cd604bec1ca7216",
-    "sha256": "c9eddf91cb4a45cc903165ec45f43e9a5f73574a48ce2a5dec145f11c508ba4b",
-    "reason": "Use the registered cache and preserve native boot/platform invariants; allow portable KVM capabilities in the production fragment, verify the resolved capability config and Image/BTF, and retain module DWARF for incremental split-BTF regeneration; package copies alone are stripped while retaining BTF. Limit pahole parallel DWARF readers through a host wrapper while preserving Kbuild BTF flags and the existing build memory cap. Allow offline F50 Pro SDIO compatibility builds with the pinned public OpenWrt GCC toolchain. Default builds retain LLVM."
+    "sha256": "2f2feddb86166db79bf92ab1ce0f012565a7cdb0148f8c9ed8670563f1a9e914",
+    "reason": "Use the registered cache and preserve native boot/platform invariants; allow portable KVM capabilities in the production fragment, verify the resolved capability config and Image/BTF, and retain module DWARF for incremental split-BTF regeneration; package copies alone are stripped while retaining BTF. Limit pahole parallel DWARF readers through a host wrapper while preserving Kbuild BTF flags and the existing build memory cap. Allow offline F50 Pro SDIO compatibility builds with the pinned public OpenWrt GCC toolchain. Default builds retain LLVM. Select the public native-buses fragment and validate Spreadtrum DMA only for the legacy F50 Pro GCC inspection profile. No BTF tools for this no-debug profile."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/usb/musb/musb_trace.h": {
     "source_sha256": "910b376b7ed3b209f6074530029074420c9e302babc1ca8e638d8487ac215674",

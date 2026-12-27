@@ -19,6 +19,8 @@ compiler = 'LLVM=1'
 if env.get('F50_LEGACY_CROSS'):
     env.pop('LLVM', None)
     compiler = 'CROSS_COMPILE=' + env['F50_LEGACY_CROSS']
+    # This profile uses no debug information or BTF. Keep host pahole out of IKCONFIG.
+    PAHOLE = 'PAHOLE=f50-legacy-no-pahole'
 make=['make','ARCH=arm64',compiler,'USERLDFLAGS=-nostdlib',NORUST,PAHOLE,'O='+str(OUT)]
 # Resolve from a clean baseline every time; do not inherit hidden options from an older profile.
 CONFIG_DIR=OUT.with_name(OUT.name+'-config')
@@ -28,7 +30,9 @@ subprocess.run(cmake+['allnoconfig'],cwd=TREE,env=env,check=True)
 fragments=[PORT/'minimal.config']+([PORT/'qemu.config'] if a.profile in ['qemu','qemu-kunit','qemu-watchdog-test'] else [])+([PORT/'kunit.config'] if a.profile=='qemu-kunit' else [])+([PORT/'watchdog-test.config'] if a.profile=='qemu-watchdog-test' else [])
 if a.profile=='hardware-singlecpu':fragments.append(PORT/'singlecpu.config')
 if a.profile in ['hardware-stock-mm','hardware-native-buses','hardware-native-i2c','hardware-native-i2c-fwdiag','hardware-native-kexec-fwdiag','hardware-native-kexec-linkdiag','hardware-native-kexec-i2cdiag','hardware-native-kexec-charger','hardware-native-kexec-adc','hardware-native-kexec-fgu','hardware-native-kexec-modem','hardware-early-ramcon','hardware-timed-reset']:fragments.append(PORT/'stock-mm.config')
-if a.profile=='hardware-native-buses':fragments.append(PORT/'native-buses.config')
+legacy_buses = (a.profile == 'hardware-native-kexec-modem' and
+                env.get('UMS9632_MODEL') == 'f50pro' and bool(env.get('F50_LEGACY_CROSS')))
+if a.profile=='hardware-native-buses' or legacy_buses:fragments.append(PORT/'native-buses.config')
 if a.profile in ['hardware-native-i2c','hardware-native-i2c-fwdiag','hardware-native-kexec-fwdiag','hardware-native-kexec-linkdiag','hardware-native-kexec-i2cdiag','hardware-native-kexec-charger','hardware-native-kexec-adc','hardware-native-kexec-fgu','hardware-native-kexec-modem']:fragments.append(PORT/'native-i2c.config')
 if a.profile in ['hardware-native-i2c-fwdiag','hardware-native-kexec-fwdiag']:fragments.append(PORT/'native-fwdiag.config')
 if a.profile in ['hardware-native-kexec-fwdiag','hardware-native-kexec-linkdiag','hardware-native-kexec-i2cdiag','hardware-native-kexec-charger','hardware-native-kexec-adc','hardware-native-kexec-fgu','hardware-native-kexec-modem']:fragments.append(PORT/'kexec-base.config')
@@ -56,10 +60,10 @@ required += ['CONFIG_MISC_FILESYSTEMS=y','CONFIG_PSTORE=y','CONFIG_PSTORE_RAM=y'
 if a.profile in ['hardware-stock-mm','hardware-native-buses','hardware-native-i2c','hardware-native-i2c-fwdiag','hardware-native-kexec-fwdiag','hardware-native-kexec-linkdiag','hardware-native-kexec-i2cdiag','hardware-native-kexec-charger','hardware-native-kexec-adc','hardware-native-kexec-fgu','hardware-native-kexec-modem','hardware-early-ramcon','hardware-timed-reset']:
  required += ['CONFIG_ARM64_VA_BITS_39=y','CONFIG_ARM64_VA_BITS=39','CONFIG_ARM64_PA_BITS_48=y','CONFIG_ARM64_PA_BITS=48','CONFIG_PGTABLE_LEVELS=3']
  assert 'CONFIG_ARM64_LPA2=y' not in cfg
-if a.profile=='hardware-native-buses':required+=['CONFIG_I2C_SPRD=y','CONFIG_DMADEVICES=y','CONFIG_DMA_ENGINE=y','CONFIG_DMA_VIRTUAL_CHANNELS=y','CONFIG_SPRD_DMA=y']
+if a.profile=='hardware-native-buses' or legacy_buses:required+=['CONFIG_I2C_SPRD=y','CONFIG_DMADEVICES=y','CONFIG_DMA_ENGINE=y','CONFIG_DMA_VIRTUAL_CHANNELS=y','CONFIG_SPRD_DMA=y']
 if a.profile in ['hardware-native-i2c','hardware-native-i2c-fwdiag','hardware-native-kexec-fwdiag','hardware-native-kexec-linkdiag','hardware-native-kexec-i2cdiag','hardware-native-kexec-charger','hardware-native-kexec-adc','hardware-native-kexec-fgu','hardware-native-kexec-modem']:
  required.append('CONFIG_I2C_SPRD=y')
- assert '# CONFIG_DMADEVICES is not set' in cfg
+ if not legacy_buses: assert '# CONFIG_DMADEVICES is not set' in cfg
 if a.profile=='hardware-early-ramcon':required.append('CONFIG_U30PRO_EARLY_RAMCON=y')
 else:assert 'CONFIG_U30PRO_EARLY_RAMCON=y' not in cfg
 if a.profile=='hardware-timed-reset':required+=['CONFIG_U30PRO_TIMED_RESET=y','CONFIG_U30PRO_TIMED_RESET_STAGE='+str(a.reset_stage),'CONFIG_U30PRO_TIMED_RESET_SECONDS=41']

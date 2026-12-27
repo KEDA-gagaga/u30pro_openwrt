@@ -1,4 +1,4 @@
-name: F50 Pro legacy SDIO compatibility
+name: F50 Pro legacy SDIO with native buses
 
 on:
   workflow_dispatch:
@@ -67,11 +67,14 @@ jobs:
           grep -Fxq '# CONFIG_BT is not set' driver/kernel.config
           grep -q '^CONFIG_CC_IS_GCC=y' driver/kernel.config
           readelf -n "$obj/vmlinux" | grep 'Build ID:' >driver/kernel-build-id
+          grep -Fxq 'CONFIG_SPRD_DMA=y' driver/kernel.config
+          grep -Fxq 'CONFIG_DMA_ENGINE=y' driver/kernel.config
+          grep -Fxq 'CONFIG_DEBUG_INFO_NONE=y' driver/kernel.config
           git rev-parse HEAD >driver/source-revision
           (cd driver && sha256sum * >SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: f50pro-legacy-sdio-inspection-only
+          name: f50pro-native-buses-sdio-inspection-only
           path: driver/
           if-no-files-found: error
       - name: Show build stage if validation fails
